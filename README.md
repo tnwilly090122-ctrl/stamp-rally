@@ -85,3 +85,4 @@ netlify database migrations apply    # 另開終端機
 - **防止拍照分享 QR**：token 是固定的，可改成現場平板顯示的動態 QR，或加 GPS 檢查
 - **頻率限制**：在 `/api/stamp` 加上同一使用者每分鐘的次數上限
 - **換到正式官方帳號**：若在不同 Provider 底下，要另建 LINE Login channel / LIFF，改環境變數並重新產生 QR
+更新設定
