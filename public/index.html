@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>校園十二景集章卡</title>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+<style>
+  body { margin: 0; background: #F4F1EA; color: #14262A;
+    font-family: "Segoe UI", system-ui, -apple-system, "Microsoft JhengHei", "PingFang TC", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 18px 20px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .bar { height: 14px; background: #d9dedc; border-radius: 7px; overflow: hidden; margin: 10px 0 4px; }
+  .fill { height: 100%; width: 0; background: #2A6369; transition: width .5s ease; }
+  .msg { font-size: 17px; min-height: 1.4em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; margin-top: 16px; }
+  .spot { aspect-ratio: 1; border: 2px dashed #9fb3b5; border-radius: 50%; background: #fff;
+    display: grid; place-items: center; text-align: center; font: inherit; font-size: 14px; color: #5b6b6d;
+    position: relative; cursor: pointer; padding: 0; }
+  .spot.got { border: 3px solid #2A6369; color: #2A6369; font-weight: 700; transform: rotate(-8deg); }
+  .spot.got::after { content: "已到訪"; position: absolute; bottom: 14%; font-size: 11px; letter-spacing: 2px; }
+  .spot.new { animation: stamp .45s ease-out; }
+  @keyframes stamp { 0% { transform: scale(1.6) rotate(-8deg); opacity: 0; } 60% { transform: scale(.92) rotate(-8deg); opacity: 1; } 100% { transform: scale(1) rotate(-8deg); } }
+  .hint { font-size: 13px; color: #5b6b6d; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #14262A; color: #fff;
+    padding: 10px 16px; border-radius: 8px; font-size: 15px; opacity: 0; transition: opacity .3s; pointer-events: none; max-width: 90vw; }
+  .toast.show { opacity: 1; }
+  .toast.err { background: #8a2b2b; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">校園十二景集章卡</h1>
+  <div class="hint">到每個地點掃描現場的 QR Code 就會自動蓋章。進度存在伺服器，綁定這支手機的瀏覽器。</div>
+  <div class="bar"><div class="fill" id="fill"></div></div>
+  <div class="msg" id="msg">載入中…</div>
+  <div class="grid" id="grid"></div>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+// 裝置識別碼：第一次開啟時產生，之後都用同一個
+function getDeviceId() {
+  const KEY = "stamp-device-id";
+  try {
+    let id = localStorage.getItem(KEY);
+    if (!id) { id = crypto.randomUUID(); localStorage.setItem(KEY, id); }
+    return id;
+  } catch (e) {
+    // 無痕模式等存不了的情況：這次開著時還能用，關掉就沒了
+    window.__tmpId = window.__tmpId || crypto.randomUUID();
+    return window.__tmpId;
+  }
+}
+const deviceId = getDeviceId();
+
+const $ = id => document.getElementById(id);
+let toastTimer;
+function toast(text, isErr) {
+  const t = $("toast");
+  t.textContent = text; t.className = "toast show" + (isErr ? " err" : "");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = "toast", 3200);
+}
+
+function render(p, newCode) {
+  $("title").textContent = p.title;
+  $("grid").innerHTML = "";
+  for (const s of p.spots) {
+    const b = document.createElement("button");
+    b.className = "spot" + (s.got ? " got" : "") + (s.code === newCode ? " new" : "");
+    b.textContent = s.name;
+    b.setAttribute("aria-label", s.name + (s.got ? "，已蓋章" : "，尚未蓋章"));
+    b.onclick = () => toast(s.got ? `${s.name}：已在 ${new Date(s.stampedAt).toLocaleString()} 蓋章`
+                                  : `請到「${s.name}」現場掃描 QR Code`);
+    $("grid").appendChild(b);
+  }
+  const n = p.collected, left = p.needed - n;
+  $("fill").style.width = Math.min(100, n / p.needed * 100) + "%";
+  const missing = p.spots.filter(s => !s.got).map(s => s.name);
+  $("msg").textContent = n === 0 ? "還沒蓋任何章，從最近的地點開始吧"
+    : left <= 0 ? "全部到齊！你已經是校園導覽員了"
+    : left <= 2 ? `只差 ${left} 個：${missing.join("、")}`
+    : `已收集 ${n}／${p.needed}`;
+}
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "連線失敗");
+  return data;
+}
+
+async function main() {
+  const q = new URLSearchParams(location.search);
+  const spot = q.get("spot"), t = q.get("t");
+  if (spot && t) {
+    // 把網址上的 token 拿掉，避免重新整理又送一次、或被截圖分享
+    history.replaceState(null, "", location.pathname);
+    try {
+      const p = await api("/api/stamp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceId, spot, t }),
+      });
+      render(p, p.isNew ? spot : null);
+      toast(p.isNew ? `蓋章成功：${p.spotName}` : `${p.spotName} 之前已經蓋過了`);
+      if (p.isNew && p.complete && window.confetti) {
+        confetti({ particleCount: 160, spread: 90, origin: { y: 0.35 }, colors: ["#2A6369", "#8FC1C4", "#F4F1EA", "#C9A227"] });
+      }
+      return;
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+  try {
+    render(await api("/api/progress?deviceId=" + encodeURIComponent(deviceId)));
+  } catch (e) {
+    $("msg").textContent = "讀取進度失敗：" + e.message;
+  }
+}
+main();
+</script>
+</body>
+</html>

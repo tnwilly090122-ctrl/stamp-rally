@@ -1,0 +1,17 @@
+{
+  "name": "stamp-rally",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "netlify dev",
+    "qr": "node scripts/make-qr.mjs",
+    "test": "node test/core.test.mjs"
+  },
+  "dependencies": {
+    "@netlify/database": "latest"
+  },
+  "devDependencies": {
+    "pg": "^8.13.0",
+    "qrcode": "^1.5.4"
+  }
+}
