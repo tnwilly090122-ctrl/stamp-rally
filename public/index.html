@@ -123,7 +123,7 @@ function render(p, newCode) {
     : left <= 0 ? "全部到齊！你已經是校園導覽員了"
     : left <= 2 ? `只差 ${left} 個：${missing.join("、")}`
     : `已收集 ${n}／${p.needed}`;
-  const showClaim = p.complete && mode === "line" && liff.isInClient() && !!cfg.completeMessage;
+  const showClaim = p.complete && mode === "line" && !!cfg.completeMessage;
   $("claim").classList.toggle("show", showClaim);
 }
 
@@ -175,13 +175,23 @@ async function doStamp(spot, t, fromSpot) {
 }
 
 $("scanBtn").onclick = () => scan(null);
+// 領獎：在官方帳號聊天室送出關鍵字，由伺服器查證後回覆完成證書
 $("claimBtn").onclick = async () => {
-  try {
-    await liff.sendMessages([{ type: "text", text: cfg.completeMessage }]);
-    toast("已傳送，請看官方帳號的回覆");
-    $("claimBtn").disabled = true;
-  } catch (e) {
-    toast("請從官方帳號聊天室打開集章卡再試一次", true);
+  // 1. 從官方帳號聊天室打開的：直接替使用者送出，再關掉集章卡讓他看到回覆
+  if (liff.isInClient()) {
+    try {
+      await liff.sendMessages([{ type: "text", text: cfg.completeMessage }]);
+      toast("已傳送，請看官方帳號的回覆");
+      setTimeout(() => liff.closeWindow(), 1200);
+      return;
+    } catch (e) { /* 不是從聊天室打開的，改用下面的方式 */ }
+  }
+  // 2. 其他情況：打開官方帳號聊天室，並預先填好訊息，使用者按送出即可
+  if (cfg.oaBasicId) {
+    const url = `https://line.me/R/oaMessage/${encodeURIComponent(cfg.oaBasicId)}/?${encodeURIComponent(cfg.completeMessage)}`;
+    liff.openWindow({ url, external: false });
+  } else {
+    toast(`請到官方帳號聊天室傳送「${cfg.completeMessage}」`);
   }
 };
 

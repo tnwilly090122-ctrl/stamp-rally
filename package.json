@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "netlify dev",
     "qr": "node scripts/make-qr.mjs",
-    "test": "node test/core.test.mjs"
+    "test": "node test/core.test.mjs && node test/webhook.test.mjs"
   },
   "dependencies": {
     "@netlify/database": "latest"

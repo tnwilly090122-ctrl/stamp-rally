@@ -18,7 +18,10 @@ Netlify 靜態網頁 + Netlify Functions + Netlify Database（Postgres），可�
 | `STAMP_SECRET` | ✅ | 簽 QR 用的金鑰，不能外流 |
 | `LIFF_ID` | LINE 模式 | LINE Developers → LINE Login channel → LIFF 分頁 |
 | `LINE_CHANNEL_ID` | LINE 模式 | 同一個 channel 的 Basic settings → Channel ID |
-| `COMPLETE_MESSAGE` | 選填 | 集滿後「傳訊息領獎」送出的文字，預設「我集滿校園十二景了！」，可在第三方後台設成關鍵字 |
+| `COMPLETE_MESSAGE` | 選填 | 集滿後「傳訊息領獎」送出的文字，預設「我集滿校園十二景了！」 |
+| `OA_BASIC_ID` | 選填 | 官方帳號 ID（如 `@977evjvl`），領獎按鈕用來打開聊天室 |
+| `LINE_CHANNEL_SECRET` | Webhook | Messaging API channel 的 Channel secret（Secret） |
+| `LINE_MESSAGING_TOKEN` | Webhook | Messaging API channel 的 Channel access token（Secret） |
 
 改完環境變數要重新部署一次（Deploys → Trigger deploy）才會生效。
 
@@ -35,7 +38,22 @@ Netlify 靜態網頁 + Netlify Functions + Netlify Database（Postgres），可�
 5. 在官方帳號（或第三方後台）的圖文選單加按鈕，動作「開啟網址」，填 `https://liff.line.me/你的LIFF ID`
 6. 測試完成、要給大家用時，把 LINE Login channel 從 Developing 改成 **Published**
 
-⚠ 不要動官方帳號 Messaging API 的 Webhook，那是第三方後台在用的。
+⚠ 官方帳號如果有第三方後台，不要動 Messaging API 的 Webhook，那是第三方後台在用的。
+
+## 集滿回覆（Webhook，只適用於沒有第三方後台的官方帳號）
+
+使用者在聊天室傳「我集滿校園十二景了！」或「查詢進度」，集章系統查資料庫後用**回覆訊息**回應（不計入訊息則數）：
+- 真的集滿 → 完成證書卡片（含名字、完成時間）
+- 沒集滿 → 目前進度和還差哪些地點
+- 其他訊息 → 不回應，交給官方帳號原本的設定
+
+設定方式：
+1. LINE Developers → 官方帳號的 **Messaging API channel**：
+   - Basic settings → **Channel secret** → 存到 Netlify `LINE_CHANNEL_SECRET`（勾 Secret）
+   - Messaging API → **Channel access token (long-lived)** → Issue → 存到 Netlify `LINE_MESSAGING_TOKEN`（勾 Secret）
+   - Messaging API → Webhook URL 填 `https://你的網站.netlify.app/api/line-webhook`，打開 **Use webhook**，按 Verify
+2. Netlify 加 `OA_BASIC_ID` = 官方帳號 ID（例如 `@977evjvl`），集章卡的領獎按鈕會用它打開聊天室
+3. 官方帳號管理後台 → 設定 → 回應設定：**Webhook 開啟**；不要另外設定同一句關鍵字的自動回應，以免回兩次
 
 ## 檔案
 
