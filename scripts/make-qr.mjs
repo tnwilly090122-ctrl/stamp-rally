@@ -1,20 +1,22 @@
 // 產生可列印的 QR Code 頁面：qr-sheet.html
-// 用法：SITE_URL=https://你的網站.netlify.app STAMP_SECRET=跟Netlify上一樣的值 npm run qr
+// 一般網址：SITE_URL=https://你的網站.netlify.app STAMP_SECRET=跟Netlify上一樣的值 npm run qr
+// LINE 版：  LIFF_ID=你的LIFF ID STAMP_SECRET=... npm run qr   （QR 會是 https://liff.line.me/... 網址）
 import { writeFileSync } from "node:fs";
 import QRCode from "qrcode";
 import { tokenFor } from "../lib/core.mjs";
 import { CAMPAIGN_SLUG, SPOTS } from "../lib/spots.mjs";
 
-const site = (process.env.SITE_URL || "").replace(/\/$/, "");
+const liffId = process.env.LIFF_ID;
+const site = liffId ? `https://liff.line.me/${liffId}` : (process.env.SITE_URL || "").replace(/\/$/, "");
 const secret = process.env.STAMP_SECRET;
 if (!site || !secret) {
-  console.error("請設定 SITE_URL 和 STAMP_SECRET，例如：\n  SITE_URL=https://xxx.netlify.app STAMP_SECRET=abc npm run qr");
+  console.error("請設定 STAMP_SECRET，以及 LIFF_ID 或 SITE_URL，例如：\n  LIFF_ID=2001234567-AbCdEfGh STAMP_SECRET=abc npm run qr");
   process.exit(1);
 }
 
 const cards = [];
 for (const [code, name] of SPOTS) {
-  const url = `${site}/?spot=${encodeURIComponent(code)}&t=${tokenFor(CAMPAIGN_SLUG, code, secret)}`;
+  const url = `${site}${liffId ? "" : "/"}?spot=${encodeURIComponent(code)}&t=${tokenFor(CAMPAIGN_SLUG, code, secret)}`;
   const img = await QRCode.toDataURL(url, { width: 360, margin: 1 });
   cards.push(`<div class="card"><img src="${img}" alt="${name} QR"><h2>${name}</h2>
   <a href="${url}">${url}</a></div>`);

@@ -1,71 +1,69 @@
-# 校園集章系統（掃 QR 才能蓋章）
+# 校園集章系統（LINE LIFF 版，掃 QR 才能蓋章）
 
-Netlify 靜態網頁 + Netlify Functions + Netlify Database（Postgres）。
+Netlify 靜態網頁 + Netlify Functions + Netlify Database（Postgres），可以在 LINE 裡用 LIFF 打開。
 
-## 原理
+## 兩種模式（由 Netlify 環境變數決定，不用改程式）
 
-```
-現場 QR Code  →  https://你的網站/?spot=library&t=MYzc9QMPQl3ZI721
-                                   │           └ token = HMAC(STAMP_SECRET, 活動:地點)
-                                   ▼
-手機瀏覽器開啟 index.html → POST /api/stamp { deviceId, spot, t }
-                                   ▼
-Function 用 STAMP_SECRET 重算 token，對得上才寫入 stamps 資料表
-```
+| | 測試模式 | LINE 模式 |
+|---|---|---|
+| 啟用條件 | 沒設 `LIFF_ID` / `LINE_CHANNEL_ID` | 兩個都有設 |
+| 使用者是誰 | 瀏覽器產生的 UUID | LINE 帳號（伺服器向 LINE 驗證 ID token） |
+| 怎麼掃 | 手機相機掃 QR | 在集章卡上點格子，LINE 直接開相機 |
+| QR 網址 | `https://網站/?spot=..&t=..` | `https://liff.line.me/LIFF_ID?spot=..&t=..` |
 
-- STAMP_SECRET 只存在 Netlify 環境變數，使用者看不到，所以沒辦法自己偽造某個地點的 token。
-- 直接點畫面上的地點不會蓋章，只會提示「請到現場掃描」。
-- 同一地點重複掃不會重複計算（資料庫有 `UNIQUE(user_id, spot_id)`）。
-- 測試階段用瀏覽器產生的 UUID 當作使用者；正式版可換成學號 / LINE / Google 登入。
+## 環境變數（Netlify → Project configuration → Environment variables）
+
+| Key | 必填 | 說明 |
+|---|---|---|
+| `STAMP_SECRET` | ✅ | 簽 QR 用的金鑰，不能外流 |
+| `LIFF_ID` | LINE 模式 | LINE Developers → LINE Login channel → LIFF 分頁 |
+| `LINE_CHANNEL_ID` | LINE 模式 | 同一個 channel 的 Basic settings → Channel ID |
+| `COMPLETE_MESSAGE` | 選填 | 集滿後「傳訊息領獎」送出的文字，預設「我集滿校園十二景了！」，可在第三方後台設成關鍵字 |
+
+改完環境變數要重新部署一次（Deploys → Trigger deploy）才會生效。
+
+## LINE 設定
+
+1. LINE Developers Console → 官方帳號所屬的 Provider → Create a new channel → **LINE Login**（App types 勾 Web app）
+2. 該 channel 的 **LIFF** 分頁 → Add：
+   - Size：Full
+   - Endpoint URL：`https://你的網站.netlify.app`
+   - Scopes：`openid`、`profile`、`chat_message.write`
+   - Scan QR：**On**
+3. 把 LIFF ID 和 Channel ID 填進 Netlify 環境變數，重新部署
+4. 產生 QR：`LIFF_ID=你的LIFF ID STAMP_SECRET=你的金鑰 npm run qr`
+5. 在官方帳號（或第三方後台）的圖文選單加按鈕，動作「開啟網址」，填 `https://liff.line.me/你的LIFF ID`
+6. 測試完成、要給大家用時，把 LINE Login channel 從 Developing 改成 **Published**
+
+⚠ 不要動官方帳號 Messaging API 的 Webhook，那是第三方後台在用的。
 
 ## 檔案
 
 | 路徑 | 用途 |
 |---|---|
-| `public/index.html` | 集章卡頁面（沿用原型的蓋章動畫、彩帶） |
-| `netlify/functions/stamp.mjs` | `POST /api/stamp` 驗證並蓋章 |
+| `public/index.html` | 集章卡頁面（點格子掃描、蓋章動畫、彩帶、領獎按鈕） |
+| `netlify/functions/stamp.mjs` | `POST /api/stamp` 驗證身分與 QR 後蓋章 |
 | `netlify/functions/progress.mjs` | `GET /api/progress` 讀進度 |
-| `lib/core.mjs` | 核心邏輯（token 驗證、蓋章、進度） |
+| `netlify/functions/config.mjs` | `GET /api/config` 給前端 LIFF ID 等公開設定 |
+| `lib/core.mjs` | QR token 驗證、蓋章、進度 |
+| `lib/auth.mjs` | 使用者身分（LINE ID token 驗證 / 裝置 UUID） |
 | `netlify/database/migrations/0001_init.sql` | 資料表＋十二景範例資料，部署時自動套用 |
 | `scripts/make-qr.mjs` | 產生可列印的 QR Code 頁面 |
 | `test/core.test.mjs` | 用本機 Postgres 測核心邏輯 |
 
-## 部署到 Netlify
-
-> Netlify Database 會消耗 credits，需要 credit-based 方案；拖曳上傳（Netlify Drop）跑不了 Functions，請用 Git 或 CLI。
-
-1. 把這個資料夾推到 GitHub，在 Netlify 選 **Add new project → Import an existing project**。
-   不用設 build command，`netlify.toml` 已經寫好。
-2. 產生一組金鑰：
-   ```bash
-   node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"
-   ```
-   到 **Project configuration → Environment variables** 新增 `STAMP_SECRET` = 那串字。
-3. 重新部署一次（Deploys → Trigger deploy）。因為 package.json 有 `@netlify/database`，
-   Netlify 會自動建立資料庫並在發佈前套用 migration。
-4. 在自己電腦產生 QR Code：
-   ```bash
-   npm install
-   SITE_URL=https://你的網站.netlify.app STAMP_SECRET=第2步那串 npm run qr
-   ```
-   打開 `qr-sheet.html` 列印，或直接用手機掃螢幕上的 QR 測試。
-
 ## 本機開發
 
-需要 Node 20.12.2 以上、Netlify CLI 26 以上（`npm i -g netlify-cli`）。
+需要 Node 20.12.2 以上、Netlify CLI 26 以上。
 
 ```bash
 npm install
 echo "STAMP_SECRET=dev-secret" > .env
-netlify dev                          # 會啟動本機資料庫
-netlify database migrations apply    # 另開一個終端機執行
-SITE_URL=http://localhost:8888 STAMP_SECRET=dev-secret npm run qr
+netlify dev
+netlify database migrations apply    # 另開終端機
 ```
 
 ## 正式上線前建議
 
-- **防止拍照分享 QR**：目前 token 是固定的，有人把 QR 拍下來傳到群組，別人在家也能掃。
-  可以改成「每 30 秒換一次的動態 QR」（現場放平板顯示），或加上 GPS 距離檢查。
-- **使用者登入**：換手機或清掉瀏覽器資料，UUID 就沒了。可以接 LINE Login / Google 登入。
-- **頻率限制**：在 `/api/stamp` 加上同一裝置每分鐘的次數上限。
-- **LINE 內建瀏覽器**：用 LINE 掃 QR 會開在 LINE 裡，跟 Safari / Chrome 的進度是分開的，要提醒參加者固定用同一個瀏覽器。
+- **防止拍照分享 QR**：token 是固定的，可改成現場平板顯示的動態 QR，或加 GPS 檢查
+- **頻率限制**：在 `/api/stamp` 加上同一使用者每分鐘的次數上限
+- **換到正式官方帳號**：若在不同 Provider 底下，要另建 LINE Login channel / LIFF，改環境變數並重新產生 QR

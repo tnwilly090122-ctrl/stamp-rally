@@ -1,12 +1,15 @@
-// GET /api/progress?deviceId=...  → 讀取這個裝置的集章進度
+// GET /api/progress?deviceId=...  → 讀取目前使用者的集章進度
+// LINE 模式時改用 Authorization: Bearer <LIFF ID token>
 import { getDatabase } from "@netlify/database";
 import { getProgress, StampError } from "../../lib/core.mjs";
+import { resolveUser } from "../../lib/auth.mjs";
 import { CAMPAIGN_SLUG } from "../../lib/spots.mjs";
 
 export default async (req) => {
   try {
     const deviceId = new URL(req.url).searchParams.get("deviceId");
-    return Response.json(await getProgress(getDatabase(), CAMPAIGN_SLUG, deviceId));
+    const user = await resolveUser(req, { deviceId });
+    return Response.json(await getProgress(getDatabase(), CAMPAIGN_SLUG, user.externalId));
   } catch (e) {
     if (e instanceof StampError) return Response.json({ error: e.message }, { status: e.status });
     console.error(e);
